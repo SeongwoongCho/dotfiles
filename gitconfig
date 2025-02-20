@@ -8,7 +8,7 @@
     cm = commit -m
 
 [pull]
-  rebase = false
+    rebase = false
 
 [push]
     default = simple
@@ -17,5 +17,8 @@
     showUntrackedFiles = all
 
 [user]
-    name = seongwoongcho 
+    name = seongwoong 
     email = seongwoong@mobilint.com
+
+[credential]
+	helper = cache
