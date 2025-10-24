@@ -72,8 +72,6 @@ nvim --headless "+TSUpdateSync lua c cpp markdown markdown_inline latex html bas
 # mason setup
 nvim --headless "MasonInstall clangd" +qa
 
-
-
 # vscode symlink
 ln -sf $DOT_DIR/cpptools-linux-x64/extension/debugAdapters/bin/OpenDebugAD7 /usr/bin/OpenDebugAD7
 chmod +x /usr/bin/OpenDebugAD7
@@ -85,6 +83,9 @@ chown -R root:root ~/.cache/nvim/codeium
 chmod -R 755 ~/.cache/nvim/codeium
 # register codeium key automatically
 echo '{"api_key": "REMOVED"}' >> ~/.cache/nvim/codeium/config.json
+
+# install claude code
+npm install -g @anthropic-ai/claude-code
 
 #==================================================#
 # set zsh to the default shell
