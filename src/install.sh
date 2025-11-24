@@ -63,6 +63,7 @@ chmod -R 755 ~/.cache/nvim/codeium
 rm -f ~/.cache/nvim/codeium/config.json
 touch ~/.cache/nvim/codeium/config.json
 echo '{"api_key": "REMOVED"}' >>~/.cache/nvim/codeium/config.json
+chmod -R 755 ~/.cache/nvim/codeium
 
 #==================================================#
 # download neovim plugins from lazy.nvim
