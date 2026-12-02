@@ -10,7 +10,8 @@
 //
 // The render path only reads local files. Quotas come from a cache that a
 // detached `ocx account list --quota --json` refreshes when it is older than
-// the TTL, so a render never waits on the proxy or the network.
+// the TTL, so a render never waits on the proxy or the network. The same refresh
+// stores each model's context window from the proxy's /v1/models.
 //
 // Optional config: <config dir>/hud/ocx-hud.config.json
 //   { "ttlSec": 120, "chainOmc": false }
@@ -50,14 +51,31 @@ const CHAIN_OMC = process.env.OCX_HUD_OMC
 
 // ---------- refresh (detached child: `ocx-hud.mjs --refresh`) ----------
 
+// Model id -> context window, as the proxy at ANTHROPIC_BASE_URL advertises it.
+async function modelWindows() {
+  try {
+    const url = new URL('/v1/models', process.env.ANTHROPIC_BASE_URL);
+    const body = await (await fetch(url, { signal: AbortSignal.timeout(5000) })).json();
+    const windows = {};
+    for (const model of body.data) {
+      if (model.context_window > 0) windows[model.id] = model.context_window;
+    }
+    return windows;
+  } catch {
+    return null; // No proxy, or it did not answer: the previous map stays.
+  }
+}
+
 function refresh() {
+  const pendingWindows = modelWindows();
   execFile(
     'ocx',
     ['account', 'list', '--quota', '--json'],
     { timeout: 20000, maxBuffer: 8 << 20, cwd: HUD_DIR },
-    (error, stdout) => {
+    async (error, stdout) => {
       try {
         if (error) return;
+        const windows = (await pendingWindows) || readJson(CACHE)?.windows;
         // The JSON document can be followed by trailing text.
         const data = JSON.parse(stdout.slice(0, stdout.lastIndexOf('}') + 1));
         const accounts = (data.accounts || []).map((a) => ({
@@ -73,7 +91,7 @@ function refresh() {
           quota: a.quota || null,
         }));
         const tmp = `${CACHE}.${process.pid}.tmp`;
-        fs.writeFileSync(tmp, JSON.stringify({ fetchedAt: Date.now(), accounts }), { mode: 0o600 });
+        fs.writeFileSync(tmp, JSON.stringify({ fetchedAt: Date.now(), accounts, windows }), { mode: 0o600 });
         fs.renameSync(tmp, CACHE);
       } catch {
         // Keep the previous cache; the next render retries after the lock expires.
@@ -222,16 +240,23 @@ function quotaRows() {
   return [format(claude), format(codex), stale];
 }
 
+// Claude Code accounts a routed id without the [1m] marker at 200k and one with it
+// at 1M, whatever the model really holds, so its used_percentage sits at 100% long
+// before a 872k model is full. A routed model is measured against the window the
+// proxy reports; anything else keeps Claude Code's own figure.
 function contextPercent(stdin) {
   const ctx = stdin.context_window;
   if (!ctx) return null;
-  if (typeof ctx.used_percentage === 'number') return ctx.used_percentage;
   const usage = ctx.current_usage;
-  if (!usage || !ctx.context_window_size) return null;
-  const used =
+  const used = usage &&
     (usage.input_tokens || 0) +
     (usage.cache_creation_input_tokens || 0) +
     (usage.cache_read_input_tokens || 0);
+  const routed = routedModel(stdin.model);
+  const window = routed && readJson(CACHE)?.windows?.[routed.replace(/(--fast)?(\[.*\])?$/, '')];
+  if (usage && window > 0) return (used / window) * 100;
+  if (typeof ctx.used_percentage === 'number') return ctx.used_percentage;
+  if (!usage || !ctx.context_window_size) return null;
   return (used / ctx.context_window_size) * 100;
 }
 
@@ -245,6 +270,11 @@ function loginWarning() {
   return account?.emailAddress ? null : red('no-login');
 }
 
+// opencodex route ids carry the real model after `<prefix>-<provider>--`.
+function routedModel(model) {
+  return (model?.id || '').match(/^(?:ocx-claude|claude-ocx)-[^-]+--(.+)$/)?.[1];
+}
+
 // Short model name from what Claude Code reports.
 //   claude-fable-5-2[1m]                     -> fable-5-2
 //   ocx-claude-native--gpt-6.2-astra--fast   -> gpt-6.2-astra-fast
@@ -253,9 +283,8 @@ function loginWarning() {
 function modelName(model) {
   const id = model?.id || '';
   const display = model?.display_name || '';
-  // opencodex route ids carry the real model after `<prefix>-<provider>--`.
-  const routed = id.match(/^(?:ocx-claude|claude-ocx)-[^-]+--(.+)$/);
-  let name = routed ? routed[1] : id || display;
+  const routed = routedModel(model);
+  let name = routed || id || display;
   // Slot aliases (`claude-opus-4-8-xxx`) hide the model; the display name has it.
   if (!routed && /^claude-opus-4-8-[a-z0-9]{3}(--fast)?$/.test(id) && display) {
     name = display.replace(/\s*\([^)]*\)/g, '').replace(/\s*·\s*1M/i, '').replace(/\s*·\s*Fast/i, '-fast');

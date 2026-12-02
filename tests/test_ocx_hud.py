@@ -14,17 +14,19 @@ ROOT = Path(__file__).resolve().parents[1]
 HUD = ROOT / 'claude/hud/ocx-hud.mjs'
 
 
-def render(accounts, *, ctx=35, color=False):
+def render(accounts, *, ctx=35, color=False, windows=None, usage=None,
+           model='ocx-claude-native--gpt-6.2-astra--fast'):
     with tempfile.TemporaryDirectory() as tmp:
         config = Path(tmp)
         hud = config / 'hud'
         hud.mkdir()
         (hud / 'ocx-hud-cache.json').write_text(json.dumps({
             'fetchedAt': time.time_ns() // 1_000_000, 'accounts': accounts,
+            **({'windows': windows} if windows else {}),
         }))
         (config / '.claude.json').write_text('{"oauthAccount":{"emailAddress":"fixture"}}')
-        session = {'model': {'id': 'ocx-claude-native--gpt-6.2-astra--fast'},
-                   'effort': {'level': 'max'}, 'context_window': {'used_percentage': ctx}}
+        session = {'model': {'id': model}, 'effort': {'level': 'max'},
+                   'context_window': {'used_percentage': ctx, 'current_usage': usage}}
         return subprocess.run(
             ['node', str(HUD)], input=json.dumps(session), text=True, check=True,
             capture_output=True, env={**os.environ, 'CLAUDE_CONFIG_DIR': tmp,
@@ -112,6 +114,24 @@ class OcxHudTests(unittest.TestCase):
                 self.assertEqual(top.count('│'), 1)
                 self.assertEqual(bottom.count('│'), 1)
                 self.assertEqual(top.index('│'), bottom.index('│'))
+
+    def test_context_is_measured_against_the_window_the_proxy_reports(self):
+        # Claude Code accounts an unmarked routed id at 200k, so it reports 100%
+        # long before a 872k model is full.
+        windows = {'gpt-6.2-astra': 872000, 'claude-fable-5-2': 1000000}
+        usage = {'input_tokens': 1000, 'cache_read_input_tokens': 400000,
+                 'cache_creation_input_tokens': 35000, 'output_tokens': 900}
+        for model, expected in [
+            ('ocx-claude-native--gpt-6.2-astra--fast', 50),
+            ('ocx-claude-native--gpt-6.2-astra[1m]', 50),
+            ('ocx-claude-native--gpt-unlisted', 100),
+            ('claude-fable-5-2[1m]', 100),
+        ]:
+            with self.subTest(model=model):
+                _, bottom = render([], ctx=100, windows=windows, usage=usage, model=model)
+                self.assertRegex(bottom, rf'^effort:max ctx .{expected}%')
+        _, bottom = render([], ctx=7, windows=windows)
+        self.assertRegex(bottom, r'^effort:max ctx .7%')
 
     def test_provider_names_and_first_window_labels_align_for_different_pool_sizes(self):
         for claude_count, codex_count in [(3, 3), (12, 1), (1, 100)]:
