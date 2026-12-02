@@ -6,6 +6,11 @@ if [[ -n "${SUDO_USER:-}" ]]; then
     export HOME
 fi
 
+# linuxbrew can shadow the system toolchain (as/ld) with binaries that
+# require a newer glibc than the host provides, breaking every source build.
+PATH=$(printf '%s' "$PATH" | tr ':' '\n' | grep -v '/linuxbrew/' | paste -sd: -)
+export PATH
+
 #####################################
 # Load Version Configuration
 #####################################

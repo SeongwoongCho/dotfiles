@@ -7,6 +7,12 @@ if [[ -n "${SUDO_USER:-}" ]]; then
     export HOME
 fi
 
+# linuxbrew can shadow the system toolchain (as/ld) with binaries that
+# require a newer glibc than the host provides, breaking every source build
+# (tmux, neovim, cargo, treesitter parsers).
+PATH=$(printf '%s' "$PATH" | tr ':' '\n' | grep -v '/linuxbrew/' | paste -sd: -)
+export PATH
+
 #==================================================#
 # Installation Profiles:
 #   minimal  - zsh + nvim + git (basic dev environment)
