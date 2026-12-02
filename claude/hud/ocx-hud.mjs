@@ -108,7 +108,7 @@ function refreshIfDue() {
 const useColor = !process.env.NO_COLOR;
 const paint = (code) => (text) => (useColor ? `\x1b[${code}m${text}\x1b[0m` : String(text));
 const dim = paint('2');
-const bold = paint('1');
+const modelColor = paint('1;96'); // bold bright cyan
 const cyan = paint('36');
 const green = paint('32');
 const yellow = paint('33');
@@ -230,7 +230,7 @@ function loginText() {
     : path.join(os.homedir(), '.claude.json');
   const account = readJson(file)?.oauthAccount;
   if (!account?.emailAddress) return red('no-login');
-  return cyan(account.emailAddress.split('@')[0]);
+  return account.emailAddress.split('@')[0];
 }
 
 function sessionLine(stdin) {
@@ -239,9 +239,10 @@ function sessionLine(stdin) {
   const model = (stdin.model?.id || stdin.model?.display_name || '')
     .replace(/^claude-/, '')
     .replace(/\[.*\]$/, '');
-  if (model) parts.push(bold(model));
   const effort = stdin.effort?.level || process.env.CLAUDE_EFFORT;
-  if (effort) parts.push(effort);
+  // `model (effort)`: the model is the brightest text on the line.
+  const head = [model && modelColor(model), effort && `(${effort})`].filter(Boolean).join(' ');
+  if (head) parts.push(head);
   const ctx = contextPercent(stdin);
   if (ctx !== null) parts.push(`ctx ${gauge(ctx)} ${percent(ctx)}%`);
   parts.push(loginText());
