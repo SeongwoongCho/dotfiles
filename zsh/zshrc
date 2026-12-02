@@ -59,6 +59,8 @@ DISABLE_COMPFIX="true"      # skip compaudit checks (faster startup)
 HIST_STAMPS="mm/dd/yyyy"    # history with date stamps
 
 
+# linuxbrew-owned completion dirs are flagged insecure when running as root
+ZSH_DISABLE_COMPFIX=true
 source $ZSH/oh-my-zsh.sh
 setopt nosharehistory # do not share command line history across tmux windows/panes
 
@@ -139,6 +141,14 @@ fi
 # Generated for envman. Do not edit.
 [ -s "$HOME/.config/envman/load.sh" ] && source "$HOME/.config/envman/load.sh"
 
+if [[ -x /home/linuxbrew/.linuxbrew/bin/brew ]]; then
+    eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv zsh)"
+fi
+
+# -u: linuxbrew-owned completion dirs are flagged insecure when running as root
+autoload -Uz compinit
+compinit -u
+
 # bun completions
 [ -s "$HOME/.bun/_bun" ] && source "$HOME/.bun/_bun"
 
@@ -181,10 +191,6 @@ if [[ -z "$ZSHRC_AUTORELOAD_INITIALIZED" ]]; then
     add-zsh-hook precmd _zshrc_auto_reload
 fi
 
-if [[ -x /home/linuxbrew/.linuxbrew/bin/brew ]]; then
-    eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv zsh)"
-fi
-
 #==================================================#
 ## tmux auto-start (container restart -> session restore)
 #==================================================#
@@ -200,3 +206,11 @@ fi
 
 # Claude Code Voice Mode - PulseAudio forwarding
 export PULSE_SERVER="tcp:172.17.0.1:24713"
+
+# bun
+export BUN_INSTALL="$HOME/.bun"
+export PATH="$BUN_INSTALL/bin:$PATH"
+
+# bun
+export BUN_INSTALL="$HOME/.bun"
+export PATH="$BUN_INSTALL/bin:$PATH"
