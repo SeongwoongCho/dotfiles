@@ -514,3 +514,81 @@ function dothelp() {
     echo -e "\n${DIM}Usage: dothelp [alias|func|key|accel|vim|tmux|plugin]${NC}"
     echo -e "${DIM}Full docs: cat ~/.dotfiles/README.md${NC}"
 }
+
+# ocxdash: Start the opencodex proxy + dashboard on a given port
+# Usage: ocxdash [-bg|-fg] [--port <port>] [--local] [--stop] [--status]
+#   -fg (default): run in foreground (Ctrl-C to stop)
+#   -bg:           run in background via nohup, log to ~/.opencodex/ocxdash.log
+#   --port <port>: proxy/dashboard port (default: current effective port)
+#   --local:       bind 127.0.0.1 only (default binds 0.0.0.0, external access)
+#   --stop:        stop the running proxy
+#   --status:      show proxy status
+# External bind requires an auth token (OPENCODEX_API_AUTH_TOKEN); one is
+# auto-generated and persisted in ~/.opencodex/ocxdash.token if unset.
+function ocxdash() {
+    local mode=fg port="" host="0.0.0.0" log="$HOME/.opencodex/ocxdash.log"
+    local tokfile="$HOME/.opencodex/ocxdash.token"
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -bg|--bg|--background) mode=bg; shift ;;
+            -fg|--fg|--foreground) mode=fg; shift ;;
+            --port|-p) port="$2"; shift 2 ;;
+            --port=*) port="${1#--port=}"; shift ;;
+            --local) host="127.0.0.1"; shift ;;
+            --stop) ocx stop; return $? ;;
+            --status) ocx status; return $? ;;
+            -h|--help)
+                echo "ocxdash: Start the opencodex proxy + dashboard"
+                echo ""
+                echo "Usage: ocxdash [-bg|-fg] [--port <port>] [--local] [--stop] [--status]"
+                echo "  -fg            Run in foreground (default, Ctrl-C to stop)"
+                echo "  -bg            Run in background (log: $log)"
+                echo "  --port <port>  Dashboard/proxy port (e.g. --port 10000)"
+                echo "  --local        Bind 127.0.0.1 only (default: 0.0.0.0)"
+                echo "  --stop         Stop the running proxy"
+                echo "  --status       Show proxy status"
+                return 0
+                ;;
+            *) echo "ocxdash: unknown option: $1 (see ocxdash --help)"; return 1 ;;
+        esac
+    done
+
+    ocx config set hostname "$host" > /dev/null || return 1
+
+    # Non-loopback bind requires a data-plane credential.
+    if [[ "$host" != "127.0.0.1" && -z "$OPENCODEX_API_AUTH_TOKEN" ]]; then
+        if [[ ! -s "$tokfile" ]]; then
+            ( umask 077; openssl rand -hex 24 > "$tokfile" ) || return 1
+            echo "🔑 Generated auth token: $tokfile"
+        fi
+        export OPENCODEX_API_AUTH_TOKEN="$(<"$tokfile")"
+    fi
+
+    local -a args
+    [[ -n "$port" ]] && args=(--port "$port")
+
+    if [[ "$mode" == "bg" ]]; then
+        nohup ocx start "${args[@]}" > "$log" 2>&1 &
+        disown
+        local pid=$!
+        # Wait briefly for the server to come up
+        local i
+        for i in {1..20}; do
+            ocx health > /dev/null 2>&1 && break
+            sleep 0.5
+        done
+        if ocx health > /dev/null 2>&1; then
+            local p="${port:-$(ocx resolve --json 2>/dev/null | grep -o '"effective":[0-9]*' | head -1 | cut -d: -f2)}"
+            echo "✅ opencodex running in background (pid $pid, bind $host)"
+            echo "   Dashboard: http://$(hostname -I 2>/dev/null | awk '{print $1}' || echo localhost):$p/"
+            echo "   Log: $log"
+            [[ "$host" != "127.0.0.1" ]] && echo "   API auth token: $tokfile"
+        else
+            echo "❌ opencodex failed to start; check $log"
+            return 1
+        fi
+    else
+        ocx start "${args[@]}"
+    fi
+}
