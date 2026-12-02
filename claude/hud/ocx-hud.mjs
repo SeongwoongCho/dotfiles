@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 // opencodex HUD for the Claude Code statusline.
 //
-// One line: model, effort, context use, the claude.ai login (the account that
-// owns published artifacts), then the pooled quota of the opencodex accounts:
-// one group for Claude and one for Codex. Each gauge is the mean percent used
-// over that provider's accounts; `2/3 +16h` means 2 of 3 accounts can serve
-// and the next one returns in 16 hours.
+// Two aligned rows: model and any warnings | Claude, then effort and context | Codex.
+// A missing claude.ai login (the account that owns published artifacts) gets a warning.
+// Quota gauges show remaining / total capacity. The 5h numerator counts only
+// spendable balance; weekly/model budgets survive a temporary account or 5h block.
 // Then:   the OMC HUD output, when chaining is turned on (off by default: it
 //         repeats model, effort and context).
 //
@@ -110,15 +109,18 @@ const paint = (code) => (text) => (useColor ? `\x1b[${code}m${text}\x1b[0m` : St
 const dim = paint('2');
 const modelColor = paint('1;96'); // bold bright cyan
 const cyan = paint('36');
-const green = paint('32');
 const yellow = paint('33');
 const red = paint('31');
-const SEP = dim(' | ');
+const SEP = paint('35')(' │ '); // magenta: no value on the line uses it
 
 function percent(value) {
   if (typeof value !== 'number') return dim('-');
   const rounded = Math.round(value);
-  return (rounded >= CRIT ? red : rounded >= WARN ? yellow : green)(rounded);
+  return paint(usageColor(rounded))(rounded);
+}
+
+function usageColor(used) {
+  return used >= CRIT ? 31 : used >= WARN ? 33 : 32;
 }
 
 // Reset stamps come in seconds (Codex) or milliseconds (Claude).
@@ -133,58 +135,62 @@ function countdown(resetAt) {
 
 const LEVELS = '▁▂▃▄▅▆▇█';
 
-// One-cell gauge: the glyph height is the share used. The grey background
-// fills the rest of the cell, so the full height (100%) stays visible.
-function gauge(value) {
+// Height shows the adjacent value: used for context, remaining for quotas. The grey
+// background fills the rest of the cell, so the full height (100%) stays visible.
+function gauge(value, fg = usageColor(value)) {
   const clamped = Math.max(0, Math.min(100, value));
   const glyph = LEVELS[Math.min(LEVELS.length - 1, Math.floor((clamped / 100) * LEVELS.length))];
   if (!useColor) return glyph;
-  const fg = clamped >= CRIT ? 31 : clamped >= WARN ? 33 : 32;
   return `\x1b[${fg};48;5;240m${glyph}\x1b[0m`;
 }
 
-// Share of the pool that is used: the mean over the accounts that report the
-// window. Every account counts the same, so this assumes equal plans.
-function pooled(accounts, read) {
-  const values = accounts.map((a) => read(a.quota || {})).filter((v) => typeof v === 'number');
-  if (!values.length) return null;
-  return values.reduce((sum, v) => sum + Math.min(v, 100), 0) / values.length;
-}
-
-// Reset time of the window that blocks the account, or null when it can serve.
-function blockedUntil(account) {
-  const q = account.quota || {};
-  const windows = [
-    [q.fiveHourPercent, q.fiveHourResetAt],
-    [q.weeklyPercent, q.weeklyResetAt],
-    ...(q.displayWindows || []).map((w) => [w.percent, w.resetAt]),
-  ].filter(([value]) => typeof value === 'number' && value >= 100);
-  if (!account.healthy || account.paused) return Infinity;
-  if (!windows.length) return null;
-  return Math.max(...windows.map(([, resetAt]) => (resetAt < 1e12 ? resetAt * 1000 : resetAt) || Infinity));
-}
-
-function poolText(title, accounts, windows) {
-  const parts = [cyan(title)];
-  for (const [name, read] of windows) {
-    const value = pooled(accounts, read);
-    if (value === null) continue;
-    parts.push(`${name} ${gauge(value)} ${percent(value)}%`);
-  }
-  // Only said when part of the pool cannot serve: how many can, and when the next one returns.
-  const blocked = accounts.map(blockedUntil).filter((until) => until !== null);
-  if (blocked.length) {
-    const usable = accounts.length - blocked.length;
-    const next = countdown(Math.min(...blocked));
-    const text = `${usable}/${accounts.length}${next ? ` +${next}` : ''}`;
-    parts.push((usable === 0 ? red : yellow)(text));
+// OCX reports percentages, not absolute token limits: one full account window
+// contributes 100 normalized points. An account is never counted as free merely
+// because a quota probe failed. Model totals cover slots that advertise that window.
+function poolText(accounts, windows) {
+  const parts = [];
+  const now = Date.now();
+  for (const [name, read, applies] of windows) {
+    const members = applies ? accounts.filter((a) => applies(a.quota || {})) : accounts;
+    if (!members.length) continue;
+    const total = 100 * members.length;
+    const short = name === '5h';
+    let remaining = 0;
+    let unknown = 0;
+    const resets = new Map();
+    for (const account of members) {
+      const q = account.quotaUnavailable ? {} : account.quota || {};
+      const [percentUsed, resetAt] = read(q);
+      const used = Number.isFinite(percentUsed) ? Math.max(0, Math.min(100, percentUsed)) : null;
+      const blocked = short && (account.healthy === false || account.paused || q.weeklyPercent >= 100 || used === 100);
+      if (!blocked) {
+        if (used === null || (short && (account.healthy !== true || !Number.isFinite(q.weeklyPercent)))) unknown++;
+        else remaining += 100 - used;
+      }
+      // Reset hints show how much window balance returns, not a guarantee of service.
+      if (used > 0 && Number.isFinite(resetAt)) {
+        const at = resetAt < 1e12 ? resetAt * 1000 : resetAt;
+        if (at > now) resets.set(at, (resets.get(at) || 0) + used);
+      }
+    }
+    const available = 100 * remaining / total;
+    const amount = unknown === members.length ? '?' : unknown ? `≥${Math.floor(available)}%` : `${Math.round(available)}%`;
+    const color = unknown ? 33 : usageColor(100 - available);
+    const bar = unknown === members.length ? '' : gauge(available, color);
+    let text = `${name} ${bar}${paint(color)(amount)}`;
+    const next = [...resets].sort(([a], [b]) => a - b).find(([, gain]) => Math.round(100 * gain / total) > 0);
+    if (next) {
+      const left = countdown(next[0]);
+      if (left) text += ` ${red(`${Math.round(100 * next[1] / total)}%↑/${left}`)}`;
+    }
+    parts.push(text);
   }
   return parts.join(' ');
 }
 
-function quotaLine() {
+function quotaRows() {
   const cache = readJson(CACHE);
-  if (!cache) return dim('ocx: loading account quotas...');
+  if (!cache) return [dim('ocx: loading account quotas...')];
   const group = (provider, title, windows) => {
     const accounts = cache.accounts.filter(
       (a) => a.provider === provider && !(a.nativeMain && !a.quota),
@@ -194,20 +200,26 @@ function quotaLine() {
     const models = new Set(
       accounts.flatMap((a) => (a.quota?.displayWindows || []).map((w) => w.label)).filter(Boolean),
     );
-    const modelWindows = [...models].map((label) => [
-      label.toLowerCase(),
-      (q) => (q.displayWindows || []).find((w) => w.label === label)?.percent,
-    ]);
-    return poolText(`${title}×${accounts.length}`, accounts, [...windows, ...modelWindows]);
+    const modelWindows = [...models].map((label) => {
+      const windowOf = (q) => (q.displayWindows || []).find((w) => w.label === label);
+      return [label.toLowerCase(), (q) => {
+        const w = windowOf(q);
+        return [w?.percent, w?.resetAt];
+      }, windowOf];
+    });
+    return { label: `${title}×${accounts.length}`, metrics: poolText(accounts, [...windows, ...modelWindows]) };
   };
-  const groups = [
-    group('anthropic', 'claude', [['5h', (q) => q.fiveHourPercent], ['wk', (q) => q.weeklyPercent]]),
-    group('openai', 'codex', [['wk', (q) => q.weeklyPercent]]),
-  ].filter(Boolean);
-  if (!groups.length) return dim('ocx: no accounts');
+  const claude = group('anthropic', 'claude', [
+    ['5h', (q) => [q.fiveHourPercent, q.fiveHourResetAt]],
+    ['wk', (q) => [q.weeklyPercent, q.weeklyResetAt]],
+  ]);
+  const codex = group('openai', 'codex', [['wk', (q) => [q.weeklyPercent, q.weeklyResetAt]]]);
+  if (!claude && !codex) return [dim('ocx: no accounts')];
   const age = (Date.now() - cache.fetchedAt) / 1000;
-  if (age > STALE_SEC) groups.push(yellow(`stale ${Math.round(age / 60)}m`));
-  return groups.join(SEP);
+  const stale = age > STALE_SEC ? yellow(`stale ${Math.round(age / 60)}m`) : null;
+  const labelWidth = Math.max(claude?.label.length || 0, codex?.label.length || 0);
+  const format = (pool) => pool && `${cyan(pool.label.padEnd(labelWidth))} ${pool.metrics}`;
+  return [format(claude), format(codex), stale];
 }
 
 function contextPercent(stdin) {
@@ -223,14 +235,14 @@ function contextPercent(stdin) {
   return (used / ctx.context_window_size) * 100;
 }
 
-function loginText() {
+// Only said when there is no login: the account name itself is not shown.
+function loginWarning() {
   // With CLAUDE_CONFIG_DIR set, .claude.json lives inside that directory.
   const file = process.env.CLAUDE_CONFIG_DIR
     ? path.join(CONFIG_DIR, '.claude.json')
     : path.join(os.homedir(), '.claude.json');
   const account = readJson(file)?.oauthAccount;
-  if (!account?.emailAddress) return red('no-login');
-  return account.emailAddress.split('@')[0];
+  return account?.emailAddress ? null : red('no-login');
 }
 
 // Short model name from what Claude Code reports.
@@ -255,17 +267,22 @@ function modelName(model) {
     .trim();
 }
 
-function sessionLine(stdin) {
-  const parts = [];
-  const model = modelName(stdin.model);
-  const effort = stdin.effort?.level || process.env.CLAUDE_EFFORT;
-  // `model (effort)`: the model is the brightest text on the line.
-  const head = [model && modelColor(model), effort && `(${effort})`].filter(Boolean).join(' ');
-  if (head) parts.push(head);
+function sessionRows(stdin) {
+  const [claude, codex, stale] = quotaRows();
+  const model = modelName(stdin.model) || '-';
+  const effort = stdin.effort?.level || process.env.CLAUDE_EFFORT || '-';
   const ctx = contextPercent(stdin);
-  if (ctx !== null) parts.push(`ctx ${gauge(ctx)} ${percent(ctx)}%`);
-  parts.push(loginText());
-  return parts.join(SEP);
+  const ctxText = ctx === null ? 'ctx -' : `ctx ${gauge(ctx)}${percent(ctx)}%`;
+  const rows = [
+    [[`model: ${modelColor(model)}`, loginWarning(), stale].filter(Boolean).join(' '), claude],
+    [`effort:${effort} ${ctxText}`, codex],
+  ];
+  // Align the sole separator using visible text, not SGR color codes.
+  const width = (text) => text.replace(/\x1b\[[\d;]*m/g, '').length;
+  const column = Math.max(...rows.map(([prefix]) => width(prefix)));
+  return rows.map(([prefix, provider]) => provider
+    ? prefix + ' '.repeat(column - width(prefix)) + SEP + provider
+    : prefix);
 }
 
 function render() {
@@ -284,7 +301,7 @@ function render() {
 
   refreshIfDue();
 
-  const lines = [sessionLine(stdin) + SEP + quotaLine()];
+  const lines = sessionRows(stdin);
   if (CHAIN_OMC && fs.existsSync(OMC_HUD)) {
     const omc = spawnSync(process.execPath, [OMC_HUD], { input: raw, encoding: 'utf8', timeout: 5000 });
     if (omc.stdout?.trim()) lines.push(omc.stdout.trimEnd());
