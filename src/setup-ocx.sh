@@ -83,5 +83,42 @@ if plugins.get("codex@openai-codex") is not False:
 PY
 fi
 
+#==================================================#
+# Claude Code: opencodex HUD on the statusline
+#
+# One line with model, effort, context use, the claude.ai login, and the pooled
+# quota of the Claude and Codex accounts. The script is linked, not copied, so
+# an edit in this repo is live at once. It replaces the OMC HUD, which repeats
+# model, effort and context: set "chainOmc": true in
+# ~/.claude/hud/ocx-hud.config.json to print that below it.
+#==================================================#
+DOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+if command -v python3 >/dev/null 2>&1; then
+    mkdir -p "$CLAUDE_DIR/hud"
+    ln -sf "$DOT_DIR/claude/hud/ocx-hud.mjs" "$CLAUDE_DIR/hud/ocx-hud.mjs"
+    python3 - "$CLAUDE_DIR/settings.json" <<'PY'
+import json
+import os
+import sys
+
+path = sys.argv[1]
+settings = {}
+if os.path.exists(path):
+    with open(path) as handle:
+        settings = json.load(handle)
+
+status_line = {
+    "type": "command",
+    "command": "node ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hud/ocx-hud.mjs",
+}
+if settings.get("statusLine") != status_line:
+    settings["statusLine"] = status_line
+    with open(path, "w") as handle:
+        json.dump(settings, handle, indent=2, ensure_ascii=False)
+    print("[setup-ocx] statusline set to the opencodex HUD")
+PY
+fi
+
 ocx sync >/dev/null || echo '[setup-ocx] ocx sync failed, catalog left as-is'
 echo '[setup-ocx] done'
