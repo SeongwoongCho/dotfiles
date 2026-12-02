@@ -143,6 +143,11 @@ fi
 
 if [[ -x /home/linuxbrew/.linuxbrew/bin/brew ]]; then
     eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv zsh)"
+    # shellenv puts linuxbrew first, so a brew build shadows the system tool of
+    # the same name. Brew binaries run on brew's own glibc, and when that breaks
+    # they all die ("stack smashing detected": gh, xz). Search brew last: the
+    # system tool wins, and tools only brew has still resolve.
+    path=(${path:#/home/linuxbrew/.linuxbrew/*} /home/linuxbrew/.linuxbrew/bin /home/linuxbrew/.linuxbrew/sbin)
 fi
 
 # -u: linuxbrew-owned completion dirs are flagged insecure when running as root

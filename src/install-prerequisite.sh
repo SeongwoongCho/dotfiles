@@ -693,6 +693,24 @@ main() {
         log_skip "wakemeops-repo"
     fi
 
+    # GitHub CLI repository: Ubuntu's own gh is years old (2.4.0 on 22.04), which
+    # pushes people to a Homebrew gh that breaks with brew's glibc.
+    if [[ ! -f /etc/apt/sources.list.d/github-cli.list ]]; then
+        log_install "github-cli-repo" "apt"
+        install -m 0755 -d /etc/apt/keyrings
+        if curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+            -o /etc/apt/keyrings/githubcli-archive-keyring.gpg 2>/dev/null; then
+            chmod a+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
+            echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" |
+                tee /etc/apt/sources.list.d/github-cli.list >/dev/null
+            log_success "github-cli-repo" "apt"
+        else
+            log_warn "github-cli-repo" "Failed to add GitHub CLI repository"
+        fi
+    else
+        log_skip "github-cli-repo"
+    fi
+
     apt-get update >/dev/null 2>&1
 
     log_section "APT Packages"
