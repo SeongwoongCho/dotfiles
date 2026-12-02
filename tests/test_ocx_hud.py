@@ -10,7 +10,8 @@ import time
 import unittest
 
 
-HUD = Path(__file__).resolve().parents[1] / 'claude/hud/ocx-hud.mjs'
+ROOT = Path(__file__).resolve().parents[1]
+HUD = ROOT / 'claude/hud/ocx-hud.mjs'
 
 
 def render(accounts, *, ctx=35, color=False):
@@ -30,6 +31,24 @@ def render(accounts, *, ctx=35, color=False):
                                       'NO_COLOR': '' if color else '1', 'OCX_HUD_TTL': '3600',
                                       'OCX_HUD_OMC': '0'},
         ).stdout.splitlines()
+
+
+class OcxHudSetupTests(unittest.TestCase):
+    def test_setup_enables_periodic_refresh_for_an_existing_hud(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / '.claude'
+            config.mkdir()
+            settings = config / 'settings.json'
+            settings.write_text(json.dumps({'statusLine': {
+                'type': 'command', 'command': 'node ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hud/ocx-hud.mjs',
+            }}))
+            ocx = Path(tmp) / 'ocx'
+            ocx.write_text('#!/bin/sh\nexit 0\n')
+            ocx.chmod(0o755)
+            subprocess.run(['bash', str(ROOT / 'src/setup-ocx.sh')], check=True, capture_output=True,
+                           env={**os.environ, 'HOME': tmp, 'CLAUDE_CONFIG_DIR': str(config),
+                                'PATH': tmp + os.pathsep + os.environ['PATH']})
+            self.assertEqual(json.loads(settings.read_text())['statusLine'].get('refreshInterval'), 10)
 
 
 class OcxHudTests(unittest.TestCase):

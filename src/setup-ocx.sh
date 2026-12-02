@@ -111,6 +111,7 @@ if os.path.exists(path):
 status_line = {
     "type": "command",
     "command": "node ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hud/ocx-hud.mjs",
+    "refreshInterval": 10,
 }
 if settings.get("statusLine") != status_line:
     settings["statusLine"] = status_line
