@@ -198,7 +198,7 @@ function quotaLine() {
       label.toLowerCase(),
       (q) => (q.displayWindows || []).find((w) => w.label === label)?.percent,
     ]);
-    return poolText(title, accounts, [...windows, ...modelWindows]);
+    return poolText(`${title}×${accounts.length}`, accounts, [...windows, ...modelWindows]);
   };
   const groups = [
     group('anthropic', 'claude', [['5h', (q) => q.fiveHourPercent], ['wk', (q) => q.weeklyPercent]]),
