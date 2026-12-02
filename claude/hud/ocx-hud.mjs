@@ -233,12 +233,31 @@ function loginText() {
   return account.emailAddress.split('@')[0];
 }
 
+// Short model name from what Claude Code reports.
+//   claude-fable-5-2[1m]                     -> fable-5-2
+//   ocx-claude-native--gpt-6.2-astra--fast   -> gpt-6.2-astra-fast
+//   claude-ocx-anthropic--claude-fable-5-2   -> fable-5-2
+//   claude-opus-4-8-oin, shown as "gpt-6.2-sol (native) · Fast" -> gpt-6.2-sol-fast
+function modelName(model) {
+  const id = model?.id || '';
+  const display = model?.display_name || '';
+  // opencodex route ids carry the real model after `<prefix>-<provider>--`.
+  const routed = id.match(/^(?:ocx-claude|claude-ocx)-[^-]+--(.+)$/);
+  let name = routed ? routed[1] : id || display;
+  // Slot aliases (`claude-opus-4-8-xxx`) hide the model; the display name has it.
+  if (!routed && /^claude-opus-4-8-[a-z0-9]{3}(--fast)?$/.test(id) && display) {
+    name = display.replace(/\s*\([^)]*\)/g, '').replace(/\s*·\s*1M/i, '').replace(/\s*·\s*Fast/i, '-fast');
+  }
+  return name
+    .replace(/--fast$/, '-fast')
+    .replace(/\[.*\]$/, '')
+    .replace(/^claude-/, '')
+    .trim();
+}
+
 function sessionLine(stdin) {
   const parts = [];
-  // Drop the vendor prefix and the context-size suffix: `claude-fable-5-2[1m]` -> `fable-5-2`.
-  const model = (stdin.model?.id || stdin.model?.display_name || '')
-    .replace(/^claude-/, '')
-    .replace(/\[.*\]$/, '');
+  const model = modelName(stdin.model);
   const effort = stdin.effort?.level || process.env.CLAUDE_EFFORT;
   // `model (effort)`: the model is the brightest text on the line.
   const head = [model && modelColor(model), effort && `(${effort})`].filter(Boolean).join(' ');
