@@ -525,6 +525,31 @@ function dothelp() {
 #   --status:      show proxy status
 # External bind requires an auth token (OPENCODEX_API_AUTH_TOKEN); one is
 # auto-generated and persisted in ~/.opencodex/ocxdash.token if unset.
+# An external bind also gets a keyless 127.0.0.1 listener on the first free port
+# above the proxy port, so a local `ocx claude` runs without ANTHROPIC_AUTH_TOKEN.
+
+# Prints the keyless loopback port, configuring one when none is usable.
+function _ocxdash_loopback_listener() {
+    local proxy_port="$1" current candidate
+    [[ "$proxy_port" == <-> ]] || return 1
+    if [[ "$(ocx config get unauthenticatedLoopbackListener.enabled 2>/dev/null)" == "true" ]]; then
+        current="$(ocx config get unauthenticatedLoopbackListener.port 2>/dev/null)"
+        if [[ "$current" == <-> && "$current" != "$proxy_port" ]]; then
+            echo "$current"
+            return 0
+        fi
+    fi
+    for (( candidate = proxy_port + 1; candidate <= proxy_port + 100 && candidate <= 65535; candidate++ )); do
+        python3 -c 'import socket,sys; socket.socket().bind(("127.0.0.1", int(sys.argv[1])))' \
+            "$candidate" 2>/dev/null || continue
+        ocx config set unauthenticatedLoopbackListener \
+            "{\"enabled\":true,\"port\":$candidate}" > /dev/null || return 1
+        echo "$candidate"
+        return 0
+    done
+    return 1
+}
+
 function ocxdash() {
     local mode=fg port="" host="0.0.0.0" log="$HOME/.opencodex/ocxdash.log"
     local tokfile="$HOME/.opencodex/ocxdash.token"
@@ -563,6 +588,13 @@ function ocxdash() {
             echo "🔑 Generated auth token: $tokfile"
         fi
         export OPENCODEX_API_AUTH_TOKEN="$(<"$tokfile")"
+    fi
+
+    local loopback_port=""
+    if [[ "$host" != "127.0.0.1" ]]; then
+        loopback_port="$(_ocxdash_loopback_listener "${port:-$(ocx config get port 2>/dev/null)}")" \
+            || echo "⚠ No keyless loopback listener configured; local ocx claude needs the auth token"
+        [[ -n "$loopback_port" ]] && echo "🔓 Keyless local listener: http://127.0.0.1:$loopback_port"
     fi
 
     local -a args
