@@ -108,12 +108,19 @@ class OcxHudTests(unittest.TestCase):
                 if color:
                     self.assertIn('\x1b[35m │ ', rows[0])
                 top, bottom = [re.sub(r'\x1b\[[\d;]*m', '', row) for row in rows]
-                self.assertRegex(top, r'^model: gpt-6\.2-astra-fast +│ claude×1')
-                self.assertRegex(bottom, rf'^effort:max ctx .{ctx}% +│ codex×1')
+                self.assertRegex(top, r'^[ \u2800]*model: gpt-6\.2-astra-fast +│ claude×1')
+                self.assertRegex(bottom, rf'^[ \u2800]*effort: max \| ctx: .{ctx}% +│ codex×1')
                 self.assertIn('wk █88%', bottom)
                 self.assertEqual(top.count('│'), 1)
                 self.assertEqual(bottom.count('│'), 1)
                 self.assertEqual(top.index('│'), bottom.index('│'))
+                cells = [row.split(' │ ')[0] for row in (top, bottom)]
+                for cell in cells:
+                    left = len(cell) - len(cell.lstrip(' \u2800'))
+                    right = len(cell) - len(cell.rstrip())
+                    self.assertIn(right - left, (0, 1))
+                    # A plain leading space would be trimmed by Claude Code.
+                    self.assertFalse(cell.startswith(' '))
 
     def test_context_is_measured_against_the_window_the_proxy_reports(self):
         # Claude Code accounts an unmarked routed id at 200k, so it reports 100%
@@ -129,9 +136,9 @@ class OcxHudTests(unittest.TestCase):
         ]:
             with self.subTest(model=model):
                 _, bottom = render([], ctx=100, windows=windows, usage=usage, model=model)
-                self.assertRegex(bottom, rf'^effort:max ctx .{expected}%')
+                self.assertRegex(bottom, rf'^[ \u2800]*effort: max \| ctx: .{expected}%')
         _, bottom = render([], ctx=7, windows=windows)
-        self.assertRegex(bottom, r'^effort:max ctx .7%')
+        self.assertRegex(bottom, r'^[ \u2800]*effort: max \| ctx: .7%')
 
     def test_provider_names_and_first_window_labels_align_for_different_pool_sizes(self):
         for claude_count, codex_count in [(3, 3), (12, 1), (1, 100)]:
