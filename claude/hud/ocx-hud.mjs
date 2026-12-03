@@ -126,6 +126,7 @@ const useColor = !process.env.NO_COLOR;
 const paint = (code) => (text) => (useColor ? `\x1b[${code}m${text}\x1b[0m` : String(text));
 const dim = paint('2');
 const modelColor = paint('1;96'); // bold bright cyan
+const effortColor = paint('1;95'); // bold bright magenta
 const cyan = paint('36');
 const yellow = paint('33');
 const red = paint('31');
@@ -301,17 +302,23 @@ function sessionRows(stdin) {
   const model = modelName(stdin.model) || '-';
   const effort = stdin.effort?.level || process.env.CLAUDE_EFFORT || '-';
   const ctx = contextPercent(stdin);
-  const ctxText = ctx === null ? 'ctx -' : `ctx ${gauge(ctx)}${percent(ctx)}%`;
+  const ctxText = ctx === null ? 'ctx: -' : `ctx: ${gauge(ctx)}${percent(ctx)}%`;
   const rows = [
     [[`model: ${modelColor(model)}`, loginWarning(), stale].filter(Boolean).join(' '), claude],
-    [`effort:${effort} ${ctxText}`, codex],
+    [`effort: ${effortColor(effort)} | ${ctxText}`, codex],
   ];
-  // Align the sole separator using visible text, not SGR color codes.
+  // Center both cells on one axis and align the sole separator, measuring
+  // visible text, not SGR color codes.
   const width = (text) => text.replace(/\x1b\[[\d;]*m/g, '').length;
   const column = Math.max(...rows.map(([prefix]) => width(prefix)));
-  return rows.map(([prefix, provider]) => provider
-    ? prefix + ' '.repeat(column - width(prefix)) + SEP + provider
-    : prefix);
+  return rows.map(([prefix, provider]) => {
+    const slack = column - width(prefix);
+    // Claude Code trims leading whitespace from each status line, so the pad
+    // opens with a braille blank (U+2800): it renders empty but is not trimmed.
+    const lead = slack >> 1;
+    const centered = (lead ? '\u2800' + ' '.repeat(lead - 1) : '') + prefix;
+    return provider ? centered + ' '.repeat(slack - (slack >> 1)) + SEP + provider : centered;
+  });
 }
 
 function render() {
