@@ -49,16 +49,6 @@ ocx provider edit cursor --retain-models grok-4.7 >/dev/null || true
 ocx models selected cursor --set "$CURSOR_MODELS" >/dev/null || true
 
 #==================================================#
-# Subagent roster
-#
-# ocx caps this at 5 (src/cli/agent.ts). ocx-self already covers Claude, so the
-# slots buy distinct lineages: OpenAI, xAI, Moonshot, Google.
-#==================================================#
-ocx agent subagents set \
-    gpt-6-astra,gpt-5.6-sol,cursor/grok-4.7,cursor/kimi-k3,cursor/gemini-3.1-pro \
-    >/dev/null || true
-
-#==================================================#
 # Claude Code: no codex plugin
 #
 # codex@openai-codex answers "spawn a gpt subagent" with a Bash `codex exec` or
