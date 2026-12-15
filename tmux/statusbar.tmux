@@ -58,35 +58,29 @@ main() {
 #($cwd/statusbar.tmux component-git #{pane_id})\
 "
 
-  # [second line] CPU Usage
-  line2+="#($cwd/statusbar.tmux component-cpu -S $session_name)"
+  # [second line] the usage gauges, as ONE job. tmux redraws the whole status
+  # whenever a job's output changes, and every redraw restarts all the jobs:
+  # one job per gauge meant 2-3 full redraws a second whatever status-interval
+  # said, which flickers on terminals that do not paint atomically.
+  local gauges="cpu ram"
 
-  # [second line] Memory Usage
-  line2+="#($cwd/statusbar.tmux component-ram -S $session_name)"
-
-  # [second line] GPU Usage (NVIDIA - only if available)
+  # GPU (NVIDIA - only if available)
   if command -v nvidia-smi &> /dev/null && (lsmod 2>/dev/null | grep -q nvidia || nvidia-smi &>/dev/null); then
-    line2+="#($cwd/statusbar.tmux component-gpu -S $session_name)"
+    gauges+=" gpu"
   fi
 
-  # [second line] HPU Usage (Intel Gaudi/Habana - only if available)
+  # HPU (Intel Gaudi/Habana - only if available)
   if command -v hl-smi &> /dev/null; then
-    line2+="#($cwd/statusbar.tmux component-hpu -S $session_name)"
+    gauges+=" hpu"
   fi
 
-  # [second line] NPU Usage (only if available)
+  # NPU, and the scheduler pool (free NPUs, running / waiting jobs)
   if command -v npustat &> /dev/null; then
-    line2+="#($cwd/statusbar.tmux component-npu -S $session_name)"
+    gauges+=" npu pool"
   fi
 
-  # [second line] scheduler pool (free NPUs, running / waiting jobs)
-  if command -v npustat &> /dev/null; then
-    line2+="#($cwd/statusbar.tmux component-pool -S $session_name)"
-  fi
-
-  # [second line] disk usage. The range makes it a mouse target: tmux.conf
-  # binds a double-click on it to edit-disk-paths.
-  line2+="#[range=user|disk]#($cwd/statusbar.tmux component-disk -S $session_name)#[norange]"
+  gauges+=" disk"
+  line2+="#($cwd/statusbar.tmux component-gauges $gauges)"
 
   # [second line] datetime
   line2+="\
@@ -148,7 +142,7 @@ tmo() {
 
 # cached <ttl seconds> <key> <command...>
 # Print the command's output, reusing the last one while it is younger than
-# ttl. The statusbar redraws every second; this keeps git and the scheduler
+# ttl. The statusbar redraws every few seconds; this keeps git and the scheduler
 # query (a network call) from running that often.
 cached() {
   local ttl=$1 key=$2; shift 2
@@ -194,6 +188,32 @@ component-git() {
   printf "#[fg=#87d787,bg=$LINE2_BG]  %s" "$branch"
   if [ "$dirty" = 1 ]; then printf "#[fg=#d7af00]*"; fi
   printf "#[default]"
+}
+
+# Seconds the rendered gauges are reused. One less than status-interval, so
+# that each interval tick renders anew while redraws in between (a job's
+# output changing, a pane title changing) get the same text back and so do
+# not cause yet another redraw.
+GAUGE_TTL=4
+
+# render-gauges <name>... : the named gauges, side by side
+render-gauges() {
+  local gauge
+  for gauge in "$@"; do
+    if [ "$gauge" = disk ]; then
+      # The range makes it a mouse target: tmux.conf binds a double-click on
+      # it to edit-disk-paths.
+      printf '#[range=user|disk]'
+      component-disk || true
+      printf '#[norange]'
+    else
+      "component-$gauge" || true
+    fi
+  done
+}
+
+component-gauges() {
+  cached "$GAUGE_TTL" gauges render-gauges "$@"
 }
 
 # CPU Usage calculation
@@ -406,6 +426,8 @@ set-disk-paths() {
     mkdir -p "$(dirname "$conf")"
     printf '%s\n' "${kept[@]}" > "$conf"
   fi
+
+  rm -f "${TMPDIR:-/tmp}/tmux-statusbar-$(id -u)/gauges"   # render anew, now
 
   if [ -n "$TMUX" ]; then
     tmux refresh-client -S
