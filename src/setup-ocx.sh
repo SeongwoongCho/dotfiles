@@ -112,4 +112,47 @@ PY
 fi
 
 ocx sync >/dev/null || echo '[setup-ocx] ocx sync failed, catalog left as-is'
+
+#==================================================#
+# Claude Code: /model picker lineup
+#
+# modelPicker.replaceBuiltInOptions hides the built-in rows that duplicate the
+# gateway's, but it hides gateway discovery too, so the lineup is a fixed list.
+# Rebuild it from the proxy's model list here, or a model opencodex picks up
+# later never reaches the picker. Left as-is when the proxy does not answer.
+#==================================================#
+if command -v python3 >/dev/null 2>&1 && command -v curl >/dev/null 2>&1; then
+    OCX_PORT="$(ocx config get port 2>/dev/null)"
+    OCX_TOKEN="${OCX_API_KEY:-$(cat "$HOME/.opencodex/ocxdash.token" 2>/dev/null)}"
+    if [[ "$(ocx config get unauthenticatedLoopbackListener.enabled 2>/dev/null)" == "true" ]]; then
+        OCX_PORT="$(ocx config get unauthenticatedLoopbackListener.port 2>/dev/null)"
+    fi
+    curl -s -m 5 -H "Authorization: Bearer $OCX_TOKEN" -H 'anthropic-version: 2023-06-01' \
+        "http://127.0.0.1:${OCX_PORT}/v1/models?limit=1000" 2>/dev/null |
+        python3 -c '
+import json
+import os
+import sys
+
+path = sys.argv[1]
+try:
+    models = json.load(sys.stdin)["data"]
+    options = [{"model": m["id"], "label": m["display_name"]} for m in models]
+except (ValueError, KeyError, TypeError):
+    options = []
+if not options or not os.path.exists(path):
+    print("[setup-ocx] proxy model list unavailable, /model picker left as-is")
+    sys.exit(0)
+
+with open(path) as handle:
+    settings = json.load(handle)
+
+picker = {"replaceBuiltInOptions": True, "options": options}
+if settings.get("modelPicker") != picker:
+    settings["modelPicker"] = picker
+    with open(path, "w") as handle:
+        json.dump(settings, handle, indent=2, ensure_ascii=False)
+    print("[setup-ocx] /model picker rebuilt: %d rows" % len(options))
+' "$CLAUDE_DIR/settings.json"
+fi
 echo '[setup-ocx] done'
