@@ -159,9 +159,9 @@ Git uses `delta` as the pager for beautiful side-by-side diffs with the `forest-
 - `codeium` - AI completion
 
 ### AI Tools (full profile)
-- **Claude Code** with oh-my-claudecode + superpowers plugins
+- **Claude Code**
 - **OpenAI Codex CLI** for code generation
-- LSP plugins for multiple languages (TypeScript, Python, Go, Rust, C/C++, etc.)
+- `pyright-lsp` plugin for Python diagnostics
 
 ### Claude and Codex sessions in tmux
 
@@ -176,7 +176,7 @@ the process start time and foreground process group to reject stale/background j
 On restore, `ocx claude --resume <session-id>` starts the proxy as needed and resumes
 that conversation. Claude restores its saved model; the wrapper does not force a
 model or effort level, but always passes `--dangerously-skip-permissions` so every
-restored session comes back with bypass permissions on. Standard Claude/OMC settings load normally.
+restored session comes back with bypass permissions on. Standard Claude settings load normally.
 Old snapshots without a session ID open the conversation picker instead of guessing
 the latest conversation. Missing metadata is reported during save. Interrupted
 tools and background jobs are not restarted by conversation restoration.
@@ -227,13 +227,6 @@ Docker containers often have slow DNS resolution. This is automatically fixed du
 fix-dns          # Diagnose and fix DNS latency
 fix-dns --check  # Diagnose only (no changes)
 fix-dns --force  # Fix without confirmation
-```
-
-### Oh-My-ClaudeCode Management
-
-```bash
-omc update       # Update OMC (CLAUDE.md, plugin, HUD)
-claude           # Launch Claude Code
 ```
 
 ### Accelerator Device Selection
@@ -395,7 +388,6 @@ Update dotfiles when remote repository changes, without rebuilding Docker image.
 | `dotsecret` | Save secrets to private repo |
 | `dotup --versions` | Show current version configuration |
 | `dotcd` | Navigate to dotfiles directory |
-| `omc update` | Update Oh-My-ClaudeCode components |
 
 ### What Each Command Does
 

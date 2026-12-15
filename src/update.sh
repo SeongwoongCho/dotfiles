@@ -224,17 +224,6 @@ fi
 if [[ "$PROFILE" == "full" ]]; then
     log_section "Full Profile Updates"
 
-    # Update oh-my-claudecode CLAUDE.md
-    if command -v claude &>/dev/null && [[ -d "$HOME/.claude" ]]; then
-        log_info "Updating oh-my-claudecode CLAUDE.md..."
-        curl -fsSL "https://raw.githubusercontent.com/Yeachan-Heo/oh-my-claudecode/main/docs/CLAUDE.md" -o ~/.claude/CLAUDE.md 2>/dev/null && \
-            log_success "CLAUDE.md updated" || log_warn "Could not update CLAUDE.md"
-
-        # Update OMC plugin
-        log_info "Updating oh-my-claudecode plugin..."
-        claude plugin update oh-my-claudecode 2>/dev/null && log_success "oh-my-claudecode updated" || log_warn "Could not update oh-my-claudecode"
-    fi
-
     # `ocx sync` drops custom models such as cursor/grok-4.7, so re-apply routing.
     if command -v ocx &>/dev/null; then
         log_info "Configuring opencodex model routing..."
