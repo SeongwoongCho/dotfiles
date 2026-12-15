@@ -435,7 +435,7 @@ function dothelp() {
         _cmd "bat" "batcat (syntax highlight)"
         _cmd "df" "duf (disk usage)"
         _cmd "jl / jla" "Jupyter Lab (local / all IPs)"
-        _cmd "claude" "Claude Code (auto-updates OMC)"
+        _cmd "claude" "Claude Code"
     fi
 
     # Utility Functions
@@ -445,7 +445,6 @@ function dothelp() {
         _cmd "dotup-full" "Full update (+ packages)"
         _cmd "dotsecret" "Save secrets to private repo"
         _cmd "dotcd" "cd to ~/.dotfiles"
-        _cmd "omc update" "Update Oh-My-ClaudeCode"
         _cmd "fix-dns" "Fix slow DNS (dnsmasq split DNS)"
         _cmd "pyclean" "Remove __pycache__ files"
         _cmd "fuzzyvim" "Open file with fzf + vim"

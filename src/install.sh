@@ -115,43 +115,14 @@ install_full() {
     export PATH="$HOME/.local/bin:$PATH"
 
     echo
-    echo '** [FULL] Setting up oh-my-claudecode...'
-    npm install -g oh-my-claude-sisyphus
-    command claude plugin marketplace add https://github.com/Yeachan-Heo/oh-my-claudecode || true
-    command claude plugin install oh-my-claudecode || true
-
-    # Use omc CLI for CLAUDE.md, HUD, and settings setup
-    echo '** [FULL] Running omc update for OMC configuration...'
-    command omc update || true
-
-    echo
     echo '** [FULL] Installing oh-my-codex...'
     npm install -g oh-my-codex || true
     printf '1' | omx setup || true
 
     echo
-    echo '** [FULL] Installing Claude Code LSP plugins...'
+    echo '** [FULL] Installing Claude Code LSP plugin...'
     command claude plugin marketplace add anthropics/claude-plugins-official || true
-    command claude plugin install typescript-lsp@claude-plugins-official || true
     command claude plugin install pyright-lsp@claude-plugins-official || true
-    command claude plugin install gopls-lsp@claude-plugins-official || true
-    command claude plugin install rust-analyzer-lsp@claude-plugins-official || true
-    command claude plugin install clangd-lsp@claude-plugins-official || true
-    command claude plugin install lua-lsp@claude-plugins-official || true
-    command claude plugin install csharp-lsp@claude-plugins-official || true
-    command claude plugin install php-lsp@claude-plugins-official || true
-    command claude plugin install swift-lsp@claude-plugins-official || true
-    command claude plugin install jdtls-lsp@claude-plugins-official || true
-
-    echo
-    echo '** [FULL] Installing superpowers plugin...'
-    command claude plugin marketplace add obra/superpowers-marketplace || true
-    command claude plugin install superpowers@superpowers-marketplace || true
-
-    echo
-    echo '** [FULL] Installing caveman plugin...'
-    command claude plugin marketplace add JuliusBrussee/caveman || true
-    command claude plugin install caveman@caveman || true
 
     echo
     echo '** [FULL] Configuring opencodex model routing...'
