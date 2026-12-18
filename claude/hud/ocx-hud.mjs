@@ -180,7 +180,10 @@ function poolText(accounts, windows) {
     for (const account of members) {
       const q = account.quotaUnavailable ? {} : account.quota || {};
       const [percentUsed, resetAt] = read(q);
-      const used = Number.isFinite(percentUsed) ? Math.max(0, Math.min(100, percentUsed)) : null;
+      let used = Number.isFinite(percentUsed) ? Math.max(0, Math.min(100, percentUsed)) : null;
+      // OCX publishes no 5h meter for a session that has not started. A probe that
+      // did answer (it has the weekly figure) therefore means an untouched window.
+      if (used === null && short && Number.isFinite(q.weeklyPercent)) used = 0;
       const blocked = short && (account.healthy === false || account.paused || q.weeklyPercent >= 100 || used === 100);
       if (!blocked) {
         if (used === null || (short && (account.healthy !== true || !Number.isFinite(q.weeklyPercent)))) unknown++;
