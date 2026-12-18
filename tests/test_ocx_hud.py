@@ -93,6 +93,16 @@ class OcxHudTests(unittest.TestCase):
         self.assertIn('5h ▄≥40%', top)
         self.assertIn('wk ▃≥25%', top)
 
+    def test_inactive_5h_session_counts_as_untouched_balance(self):
+        # OCX omits fiveHourPercent while no session is running on the account.
+        top, _ = render([
+            {'provider': 'anthropic', 'healthy': True, 'quota': {'fiveHourPercent': 20, 'weeklyPercent': 50}},
+            {'provider': 'anthropic', 'healthy': True, 'quota': {'weeklyPercent': 70}},
+            {'provider': 'anthropic', 'healthy': True, 'quota': {'weeklyPercent': 100}},
+            {'provider': 'anthropic', 'healthy': False, 'quota': {'weeklyPercent': 10}},
+        ])
+        self.assertIn('5h ▄45%', top)
+
     def test_no_readings_does_not_render_zero_percent(self):
         top, _ = render([{'provider': 'anthropic', 'healthy': True, 'quotaUnavailable': True}])
         self.assertIn('5h ? wk ?', top)
