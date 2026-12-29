@@ -55,10 +55,8 @@ install_minimal() {
     ln -sf "$DOT_DIR/zsh/zsh.d" "$HOME/.zsh.d"
     ln -sf "$DOT_DIR/git/gitconfig" "$HOME/.gitconfig"
     ln -sf "$DOT_DIR/zsh/zshrc" "$HOME/.zshrc"
-    mkdir -p "$HOME/.ssh"
-    ln -sf "$DOT_DIR/ssh/config" "$HOME/.ssh/config"
 
-    # secrets (glab config, gitconfig.secret, etc.)
+    # secrets (glab config, gitconfig.secret, ssh config)
     bash "$DOT_DIR/src/install-secrets.sh" || true
 
     echo
@@ -89,13 +87,6 @@ install_standard() {
     echo '** [STANDARD] Installing LSP servers via Mason...'
     nvim --headless "+MasonInstall clangd" +qa || true
     nvim --headless "+TSUninstall python" -c "q" || true
-
-    echo
-    echo '** [STANDARD] Setting up Codeium...'
-    mkdir -p ~/.cache/nvim/codeium
-    chown -R "$(whoami):$(whoami)" ~/.cache/nvim/codeium
-    echo '{"api_key": "REMOVED"}' > ~/.cache/nvim/codeium/config.json
-    chmod -R 755 ~/.cache/nvim/codeium
 }
 
 install_full() {

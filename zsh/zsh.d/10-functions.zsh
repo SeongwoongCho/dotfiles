@@ -491,7 +491,6 @@ function dothelp() {
         _cmd "nvim-cmp" "Autocompletion"
         _cmd "treesitter" "Syntax highlighting"
         _cmd "gitsigns" "Git integration"
-        _cmd "codeium" "AI code completion"
         _cmd "nvim-tree" "File explorer"
         _cmd "barbar" "Buffer tabs"
         _cmd "mason" "LSP auto-installer"

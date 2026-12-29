@@ -57,8 +57,6 @@ bash run_docker.sh ${IMAGE_NAME} ${CONTAINER_NAME}
 │   └── statusbar.tmux       # Dynamic status bar
 ├── git/
 │   └── gitconfig            # Git settings
-├── ssh/
-│   └── config               # SSH configuration
 ├── assets/                  # Themes, colors, keymaps
 ├── config/                  # Version management
 │   ├── versions.sh          # Default versions + auto-detection
@@ -156,7 +154,6 @@ Git uses `delta` as the pager for beautiful side-by-side diffs with the `forest-
 - `nvim-cmp` - Autocompletion
 - `treesitter` - Syntax highlighting
 - `gitsigns` - Git integration
-- `codeium` - AI completion
 
 ### AI Tools (full profile)
 - **Claude Code**
@@ -214,6 +211,7 @@ Secret file mapping is defined in `src/install-secrets.sh` (`SECRET_MAP`). To ad
 |--------|-------------|-------------|
 | `config/glab-cli/config.yml` | `~/.config/glab-cli/config.yml` | GitLab CLI auth token |
 | `git/gitconfig.secret` | `~/.gitconfig.secret` | Git user name/email |
+| `ssh/config` | `~/.ssh/config` | SSH host aliases |
 
 **Setup**: Create a private repo (e.g., `dotfiles-secret`) and set `DOTFILES_SECRETS_REPO` env var if using a non-default URL.
 
@@ -499,12 +497,6 @@ EOF
 - **Special characters missing**: Install Nerd Font (D2Coding Mono Hack)
 
 - **LSP not working**: Restart Neovim for Mason to install servers
-
-- **Codeium permission error**:
-  ```bash
-  chown -R $(whoami):$(whoami) ~/.cache/nvim/codeium
-  chmod -R 755 ~/.cache/nvim/codeium
-  ```
 
 ### Cleanup
 ```bash

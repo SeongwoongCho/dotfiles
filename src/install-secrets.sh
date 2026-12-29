@@ -38,6 +38,7 @@ log_error() { echo -e "${RED}[ERROR]${NC} $1"; }
 SECRET_MAP=(
     "config/glab-cli/config.yml:${HOME}/.config/glab-cli/config.yml:600"
     "git/gitconfig.secret:${HOME}/.gitconfig.secret:600"
+    "ssh/config:${HOME}/.ssh/config:600"
 )
 
 #==================================================#
@@ -73,6 +74,8 @@ install_secrets() {
         IFS=':' read -r src dest perms <<< "$entry"
         if [[ -f "$SECRETS_DIR/$src" ]]; then
             mkdir -p "$(dirname "$dest")"
+            # ~/.ssh/config used to be a symlink into this public repo; cp would follow it
+            [[ -L "$dest" ]] && rm -f "$dest"
             cp "$SECRETS_DIR/$src" "$dest"
             chmod "$perms" "$dest"
             log_success "Installed: $dest"
